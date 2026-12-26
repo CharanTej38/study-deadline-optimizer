@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sign In — Study & Deadline Optimizer</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="auth-wrapper">
+        <div class="auth-card">
+            <div class="auth-header">
+                <h1>📅 Study Optimizer</h1>
+                <p>AI-powered planning for exams, hackathons, and internals.</p>
+            </div>
+
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% for category, msg in messages %}
+                    <div class="alert alert-{{ category }}">{{ msg }}</div>
+                {% endfor %}
+            {% endwith %}
+
+            <div class="auth-tabs">
+                <button class="auth-tab active" onclick="switchAuth('login', this)">Sign In</button>
+                <button class="auth-tab" onclick="switchAuth('signup', this)">Create Account</button>
+            </div>
+
+            <form id="login-form" action="{{ url_for('login') }}" method="POST">
+                <div class="form-group">
+                    <label>Email Address</label>
+                    <input type="email" name="email" placeholder="you@university.edu" required>
+                </div>
+                <div class="form-group">
+                    <label>Password</label>
+                    <input type="password" name="password" placeholder="••••••••" required>
+                </div>
+                <button type="submit" class="btn btn-primary btn-full">Sign In</button>
+            </form>
+
+            <form id="signup-form" action="{{ url_for('signup') }}" method="POST" style="display: none;">
+                <div class="form-group">
+                    <label>Email Address</label>
+                    <input type="email" name="email" placeholder="you@university.edu" required>
+                </div>
+                <div class="form-group">
+                    <label>Password (min 6 chars)</label>
+                    <input type="password" name="password" placeholder="••••••••" minlength="6" required>
+                </div>
+                <div class="form-group">
+                    <label>Confirm Password</label>
+                    <input type="password" name="confirm_password" placeholder="••••••••" minlength="6" required>
+                </div>
+                <button type="submit" class="btn btn-primary btn-full">Create Account</button>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        function switchAuth(tab, btn) {
+            document.getElementById("login-form").style.display = tab === "login" ? "block" : "none";
+            document.getElementById("signup-form").style.display = tab === "signup" ? "block" : "none";
+            document.querySelectorAll(".auth-tab").forEach(b => b.classList.remove("active"));
+            btn.classList.add("active");
+        }
+    </script>
+</body>
+</html>
