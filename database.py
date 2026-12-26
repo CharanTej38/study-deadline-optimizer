@@ -105,6 +105,21 @@ def get_user_tasks(user_id: int, mode: str = None):
                 (user_id,),
             ).fetchall()
         return [dict(row) for row in rows]
+    
+def update_task_status(task_id: int, user_id: int, status: str):
+    with get_connection() as conn:
+        conn.execute(
+            "UPDATE tasks SET status = ? WHERE id = ? AND user_id = ?",
+            (status, task_id, user_id),
+        )
+
+
+def delete_task(task_id: int, user_id: int):
+    with get_connection() as conn:
+        conn.execute(
+            "DELETE FROM tasks WHERE id = ? AND user_id = ?",
+            (task_id, user_id),
+        )
 
 
 if __name__ == "__main__":
