@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Study & Deadline Optimizer</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="app-layout">
+        <!-- COLLAPSIBLE LEFT SIDEBAR -->
+        <aside class="sidebar" id="sidebar">
+            <button class="sidebar-toggle" onclick="toggleSidebar()" title="Toggle Sidebar">‹</button>
+
+            <div class="sidebar-content">
+                <!-- DAILY CAPACITY -->
+                <form action="{{ url_for('update_settings') }}" method="POST">
+                    <input type="hidden" name="tab" value="{{ active_tab }}">
+                    <div class="capacity-title">⏱️ Daily Study Capacity</div>
+                    <div class="form-group">
+                        <label>Weekdays: <strong id="wd-val">{{ weekday_hours }}</strong>h</label>
+                        <input type="range" name="weekday_hours" min="0.5" max="10" step="0.5" value="{{ weekday_hours }}"
+                               oninput="document.getElementById('wd-val').textContent = this.value"
+                               onchange="this.form.submit()">
+                    </div>
+                    <div class="form-group" style="margin-bottom: 0;">
+                        <label>Weekends: <strong id="we-val">{{ weekend_hours }}</strong>h</label>
+                        <input type="range" name="weekend_hours" min="0.5" max="14" step="0.5" value="{{ weekend_hours }}"
+                               oninput="document.getElementById('we-val').textContent = this.value"
+                               onchange="this.form.submit()">
+                    </div>
+                </form>
+
+                <hr class="sidebar-divider">
+
+                <!-- MULTI-MONTH CALENDAR -->
+                <div>
+                    <form action="{{ url_for('calendar_nav') }}" method="POST">
+                        <input type="hidden" name="tab" value="{{ active_tab }}">
+                        <div class="cal-nav">
+                            <button type="submit" name="action" value="prev" class="btn btn-sm">◀</button>
+                            <button type="submit" name="action" value="today" class="btn btn-sm">Today</button>
+                            <button type="submit" name="action" value="next" class="btn btn-sm">▶</button>
+                        </div>
+                        <div class="cal-modes">
+                            {% for m in [1, 2, 3] %}
+                                <button type="submit" name="action" value="{{ m }}"
+                                        class="btn btn-sm {{ 'active' if num_months == m else '' }}">{{ m }}M</button>
+                            {% endfor %}
+                        </div>
+                    </form>
+
+                    {% for cal in calendars %}
+                        <div class="cal-title">📆 {{ cal.title }}</div>
+                        <table class="cal-table">
+                            <tr><th>Mo</th><th>Tu</th><th>We</th><th>Th</th><th>Fr</th><th>Sa</th><th>Su</th></tr>
+                            {% for week in cal.weeks %}
+                                <tr>
+                                    {% for cell in week %}
+                                        <td class="{{ cell.cls }}">{{ cell.day }}</td>
+                                    {% endfor %}
+                                </tr>
+                            {% endfor %}
+                        </table>
+                    {% endfor %}
+
+                    <div class="cal-legend">
+                        <span class="legend-today">■</span> Today &nbsp;&nbsp;
+                        <span class="legend-busy">□</span> Scheduled
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- MAIN DASHBOARD -->
+        <main class="main-content">
+            <!-- TOP BAR: TITLE + ALWAYS-VISIBLE PROFILE MENU -->
+            <header class="top-header">
+                <h1 class="page-title">Study & Deadline Optimizer</h1>
+
+                <div class="profile-menu" id="profile-menu">
+                    <button type="button" class="profile-trigger" onclick="toggleProfile(event)">
+                        <span class="profile-avatar">{{ user_email[0]|upper }}</span>
+                        <span>Profile</span>
+                        <span class="profile-caret">▼</span>
+                    </button>
+                    <div class="profile-dropdown" id="profile-dropdown">
+                        <div class="profile-email-label">Signed in as</div>
+                        <div class="profile-email-value">{{ user_email }}</div>
+                        <form action="{{ url_for('logout') }}" method="POST">
+                            <button type="submit" class="btn btn-full btn-sm btn-danger">Log Out</button>
+                        </form>
+                    </div>
+                </div>
+            </header>
+
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% for category, msg in messages %}
+                    <div class="alert alert-{{ category }}">{{ msg }}</div>
+                {% endfor %}
+            {% endwith %}
+
+            <!-- KPI CARDS -->
+            <div class="kpi-grid">
+                <div class="kpi-card">
+                    <div class="kpi-label">Pending Tasks</div>
+                    <div class="kpi-value">{{ pending_count }}</div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-label">Total Hours Left</div>
+                    <div class="kpi-value">{{ total_hours }}h</div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-label">Next Deadline</div>
+                    <div class="kpi-value">{{ next_deadline }}</div>
+                </div>
+            </div>
+
+            <!-- NAVIGATION TABS -->
+            <div class="nav-tabs">
+                <a href="{{ url_for('index', tab='schedule', view=view_mode) }}"
+                   class="nav-tab {{ 'active' if active_tab == 'schedule' else '' }}">🗓️ Master Schedule</a>
+                <a href="{{ url_for('index', tab='add') }}"
+                   class="nav-tab {{ 'active' if active_tab == 'add' else '' }}">✨ Add Deadlines (AI)</a>
+                <a href="{{ url_for('index', tab='tasks') }}"
+                   class="nav-tab {{ 'active' if active_tab == 'tasks' else '' }}">📋 Manage Tasks</a>
+            </div>
+
+            <!-- TAB 1: MASTER SCHEDULE -->
+            {% if active_tab == 'schedule' %}
+                <div class="filter-pills">
+                    {% for key, label in [('combined', '🌐 Combined Master'), ('exam', '📘 Exams'), ('hackathon', '🚀 Hackathons'), ('internal', '📝 Internals')] %}
+                        <a href="{{ url_for('index', tab='schedule', view=key) }}"
+                           class="pill {{ 'active' if view_mode == key else '' }}">{{ label }}</a>
+                    {% endfor %}
+                </div>
+
+                {% if schedule %}
+                    {% for w in warnings %}
+                        <div class="alert alert-warn">⚠️ {{ w }}</div>
+                    {% endfor %}
+
+                    <div class="table-wrap">
+                        <table class="schedule-table">
+                            <thead>
+                                <tr>
+                                    <th>Date</th>
+                                    <th>Category</th>
+                                    <th>Subject / Event</th>
+                                    <th>Task</th>
+                                    <th>Hours</th>
+                                    <th>Due Date</th>
+                                    <th>Priority</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for row in schedule %}
+                                    <tr>
+                                        <td>{{ row.scheduled_date }}</td>
+                                        <td><span class="badge">{{ row.mode|upper }}</span></td>
+                                        <td>{{ row.subject_or_event }}</td>
+                                        <td>{{ row.title }}</td>
+                                        <td>{{ row.allocated_hours }} h</td>
+                                        <td>{{ row.deadline }}</td>
+                                        <td>P{{ row.priority }}</td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <div class="empty-state">No pending tasks in this view. Go to <strong>Add Deadlines (AI)</strong> to generate a plan.</div>
+                {% endif %}
+
+            <!-- TAB 2: ADD DEADLINES (AI) -->
+            {% elif active_tab == 'add' %}
+                <div class="card">
+                    <form action="{{ url_for('add_tasks') }}" method="POST" onsubmit="setLoading()">
+                        <div class="form-group">
+                            <label>Planning Mode</label>
+                            <select name="mode">
+                                <option value="exam">📘 Exams</option>
+                                <option value="hackathon">🚀 Hackathons</option>
+                                <option value="internal">📝 Internal Assessments</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Describe your deadlines in plain English</label>
+                            <textarea name="user_text" rows="5" required
+                                      placeholder="e.g., Cryptography exam on Jan 15 covering Modules 1, 2, and 3. Module 2 is tough."></textarea>
+                        </div>
+                        <button type="submit" id="ai-submit-btn" class="btn btn-primary">Parse & Save Tasks</button>
+                    </form>
+                </div>
+
+            <!-- TAB 3: MANAGE TASKS -->
+            {% elif active_tab == 'tasks' %}
+                {% if all_tasks %}
+                    <div style="font-size: 0.88rem; color: var(--text-muted);">
+                        Overall Progress: {{ completed_count }} of {{ all_tasks|length }} tasks completed
+                    </div>
+                    <div class="progress-bar">
+                        <div class="progress-fill" style="width: {{ (completed_count / all_tasks|length * 100)|round }}%;"></div>
+                    </div>
+
+                    {% for t in all_tasks %}
+                        <div class="task-row">
+                            <div>
+                                <div class="{{ 'task-done' if t.status == 'completed' else '' }}">
+                                    <strong>{{ t.title }}</strong> — {{ t.subject_or_event }}
+                                </div>
+                                <div class="task-meta">
+                                    {{ t.mode|upper }} • Due: {{ t.deadline }} • {{ t.estimated_hours }}h • P{{ t.priority }}
+                                </div>
+                            </div>
+                            <div class="task-actions">
+                                <form action="{{ url_for('toggle_task', task_id=t.id) }}" method="POST">
+                                    <input type="hidden" name="new_status" value="{{ 'pending' if t.status == 'completed' else 'completed' }}">
+                                    <button type="submit" class="btn btn-sm">{{ 'Undo' if t.status == 'completed' else 'Done' }}</button>
+                                </form>
+                                <form action="{{ url_for('remove_task', task_id=t.id) }}" method="POST">
+                                    <button type="submit" class="btn btn-sm btn-danger">🗑️</button>
+                                </form>
+                            </div>
+                        </div>
+                    {% endfor %}
+                {% else %}
+                    <div class="empty-state">You don't have any saved tasks yet.</div>
+                {% endif %}
+            {% endif %}
+        </main>
+    </div>
+
+    <script>
+        function toggleSidebar() {
+            const sb = document.getElementById("sidebar");
+            sb.classList.toggle("collapsed");
+            localStorage.setItem("sidebarCollapsed", sb.classList.contains("collapsed"));
+        }
+        const savedState = localStorage.getItem("sidebarCollapsed");
+        if (savedState === "true" || (savedState === null && window.innerWidth <= 768)) {
+            document.getElementById("sidebar").classList.add("collapsed");
+        }
+
+
+        function toggleProfile(e) {
+            e.stopPropagation();
+            document.getElementById("profile-dropdown").classList.toggle("open");
+        }
+        document.addEventListener("click", function (e) {
+            const menu = document.getElementById("profile-menu");
+            if (menu && !menu.contains(e.target)) {
+                document.getElementById("profile-dropdown").classList.remove("open");
+            }
+        });
+
+        function setLoading() {
+            const btn = document.getElementById("ai-submit-btn");
+            btn.disabled = true;
+            btn.textContent = "Parsing with Gemini...";
+        }
+    </script>
+</body>
+</html>
